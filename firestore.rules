@@ -1,0 +1,323 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared hardened helpers ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalIntRange(data, field, minVal, maxVal) {
+      return !(field in data) || (data[field] is int && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isBotId(id) {
+      return id is string && id.matches('^bot_[a-z]{2,20}$');
+    }
+
+    // ---- Validation helpers ----
+    function isValidPrivateData(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             isOptionalString(data, 'phone', 24) &&
+             isOptionalString(data, 'email', 80) &&
+             (!('sharePhone' in data) || data.sharePhone is bool) &&
+             (!('shareEmail' in data) || data.shareEmail is bool) &&
+             (!('blockedUsers' in data) || (data.blockedUsers is map && data.blockedUsers.size() <= 200)) &&
+             (!('pinnedGroupIds' in data) || (data.pinnedGroupIds is list && data.pinnedGroupIds.size() <= 50 && (data.pinnedGroupIds.size() == 0 || data.pinnedGroupIds[0] is string))) &&
+             (!('mutedGroupIds' in data) || (data.mutedGroupIds is list && data.mutedGroupIds.size() <= 50 && (data.mutedGroupIds.size() == 0 || data.mutedGroupIds[0] is string))) &&
+             (!('lastReadMap' in data) || (data.lastReadMap is map && data.lastReadMap.size() <= 100)) &&
+             (!('seenStatusMap' in data) || (data.seenStatusMap is map && data.seenStatusMap.size() <= 200)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidProfile(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 24 &&
+             data.listed is bool &&
+             data.color is int && data.color >= 0 && data.color <= 5 &&
+             data.banner is int && data.banner >= 0 && data.banner <= 5 &&
+             isOptionalString(data, 'bio', 120) &&
+             isOptionalString(data, 'city', 30) &&
+             isOptionalString(data, 'job', 40) &&
+             isOptionalString(data, 'site', 80) &&
+             isOptionalString(data, 'bd', 10) &&
+             isOptionalString(data, 'emoji', 12) &&
+             isOptionalString(data, 'mood', 28) &&
+             isOptionalString(data, 'sharedPhone', 24) &&
+             isOptionalString(data, 'sharedEmail', 80) &&
+             isOptionalString(data, 'activeGroupId', 128) &&
+             isOptionalString(data, 'typingGroupId', 128) &&
+             (!('tags' in data) || (data.tags is list && data.tags.size() <= 6 && (data.tags.size() == 0 || data.tags[0] is string))) &&
+             (!('typingAt' in data) || isValidTimestamp(data.typingAt)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidGroup(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 32 &&
+             data.emoji is string && data.emoji.size() >= 1 && data.emoji.size() <= 12 &&
+             data.visibility == 'public' &&
+             data.memberUids is list && data.memberUids.size() <= 100 && (data.memberUids.size() == 0 || data.memberUids[0] is string) &&
+             data.adminUids is list && data.adminUids.size() <= 50 && (data.adminUids.size() == 0 || data.adminUids[0] is string) &&
+             data.bannedUids is list && data.bannedUids.size() <= 100 && (data.bannedUids.size() == 0 || data.bannedUids[0] is string) &&
+             (!('memberNames' in data) || (data.memberNames is map && data.memberNames.size() <= 100)) &&
+             isOptionalString(data, 'lastMessageText', 200) &&
+             isOptionalString(data, 'lastMessageSender', 32) &&
+             isOptionalString(data, 'lastMessageSenderId', 128) &&
+             (!('lastMessageAt' in data) || isValidTimestamp(data.lastMessageAt)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMessage(data, groupId) {
+      return data.groupId is string && data.groupId == groupId &&
+             data.visibility == 'public' &&
+             data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
+             data.authorOwnerId is string && data.authorOwnerId.size() >= 1 && data.authorOwnerId.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 32 &&
+             data.senderIsBot is bool &&
+             ((data.senderIsBot == false && data.senderId == data.authorOwnerId) ||
+              (data.senderIsBot == true && isBotId(data.senderId))) &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 1000 &&
+             isOptionalString(data, 'replyId', 128) &&
+             isOptionalString(data, 'replyName', 32) &&
+             isOptionalString(data, 'replyText', 120) &&
+             data.reactions is map && data.reactions.size() <= 200 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStatus(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 24 &&
+             isOptionalString(data, 'authorEmoji', 12) &&
+             data.authorColor is int && data.authorColor >= 0 && data.authorColor <= 5 &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 160 &&
+             data.colorIndex is int && data.colorIndex >= 0 && data.colorIndex <= 5 &&
+             data.visibility == 'public' &&
+             data.expiresAtMs is int && data.expiresAtMs > 0 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    // ---- /users/{userId}/private/{docId} ----
+    match /users/{userId}/private/{docId} {
+      allow get: if isSignedIn() && request.auth.uid == userId && isValidId(docId);
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidId(docId) &&
+                       incoming().keys().hasAll(['userId', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'phone', 'email', 'sharePhone', 'shareEmail',
+                         'blockedUsers', 'pinnedGroupIds', 'mutedGroupIds',
+                         'lastReadMap', 'seenStatusMap', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidPrivateData(incoming(), userId);
+
+      allow update: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidId(docId) &&
+                       isValidPrivateData(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'phone', 'email', 'sharePhone', 'shareEmail',
+                         'blockedUsers', 'pinnedGroupIds', 'mutedGroupIds',
+                         'lastReadMap', 'seenStatusMap', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(docId);
+    }
+
+    // ---- /profiles/{userId} ----
+    match /profiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && resource.data.listed == true;
+
+      allow create: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'name', 'listed', 'color', 'banner', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'name', 'bio', 'city', 'job', 'site', 'bd',
+                         'emoji', 'color', 'banner', 'tags', 'mood',
+                         'sharedPhone', 'sharedEmail', 'listed',
+                         'activeGroupId', 'typingGroupId', 'typingAt',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidProfile(incoming(), userId);
+
+      allow update: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidId(userId) &&
+                       isValidProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'name', 'bio', 'city', 'job', 'site', 'bd',
+                         'emoji', 'color', 'banner', 'tags', 'mood',
+                         'sharedPhone', 'sharedEmail', 'listed',
+                         'activeGroupId', 'typingGroupId', 'typingAt', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(userId);
+    }
+
+    // ---- /groups/{groupId} ----
+    match /groups/{groupId} {
+      allow get: if isSignedIn() && isValidId(groupId);
+      allow list: if isSignedIn() && resource.data.visibility == 'public';
+
+      allow create: if isSignedIn() &&
+                       isValidId(groupId) &&
+                       (incoming().ownerId == request.auth.uid || groupId == 'public') &&
+                       incoming().keys().hasAll(['ownerId', 'name', 'emoji', 'visibility', 'memberUids', 'adminUids', 'bannedUids', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'ownerId', 'name', 'emoji', 'visibility',
+                         'memberUids', 'adminUids', 'bannedUids', 'memberNames',
+                         'lastMessageText', 'lastMessageSender', 'lastMessageSenderId', 'lastMessageAt',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidGroup(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(groupId) &&
+                       isValidGroup(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action: Owner edits group or moderates members/admins
+                         (request.auth.uid == existing().ownerId &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'name', 'emoji', 'memberUids', 'adminUids', 'bannedUids',
+                            'memberNames', 'lastMessageText', 'lastMessageSender',
+                            'lastMessageSenderId', 'lastMessageAt', 'updatedAt'
+                          ])) ||
+                         // Action: Admin moderates members or updates preview
+                         (request.auth.uid in existing().adminUids &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'memberUids', 'bannedUids', 'memberNames',
+                            'lastMessageText', 'lastMessageSender',
+                            'lastMessageSenderId', 'lastMessageAt', 'updatedAt'
+                          ])) ||
+                         // Action: Non-banned user joins or leaves self
+                         (!(request.auth.uid in existing().bannedUids) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'memberUids', 'adminUids', 'memberNames', 'updatedAt'
+                          ])) ||
+                         // Action: Non-banned member updates last message preview
+                         (!(request.auth.uid in existing().bannedUids) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'lastMessageText', 'lastMessageSender',
+                            'lastMessageSenderId', 'lastMessageAt', 'updatedAt'
+                          ]))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(groupId) && existing().ownerId == request.auth.uid && groupId != 'public';
+
+      // ---- /groups/{groupId}/messages/{messageId} ----
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(groupId) && isValidId(messageId);
+        allow list: if isSignedIn() && resource.data.visibility == 'public';
+
+        allow create: if isSignedIn() &&
+                         isValidId(groupId) &&
+                         isValidId(messageId) &&
+                         incoming().authorOwnerId == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'groupId', 'visibility', 'senderId', 'authorOwnerId',
+                           'senderName', 'senderIsBot', 'text', 'reactions',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'groupId', 'visibility', 'senderId', 'authorOwnerId',
+                           'senderName', 'senderIsBot', 'text',
+                           'replyId', 'replyName', 'replyText',
+                           'reactions', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidMessage(incoming(), groupId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(groupId) &&
+                         isValidId(messageId) &&
+                         isValidMessage(incoming(), groupId) &&
+                         incoming().groupId == existing().groupId &&
+                         incoming().senderId == existing().senderId &&
+                         incoming().authorOwnerId == existing().authorOwnerId &&
+                         incoming().senderIsBot == existing().senderIsBot &&
+                         incoming().createdAt == existing().createdAt && (
+                           // Action: React / unreact own reaction key only
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['reactions', 'updatedAt']) &&
+                            incoming().reactions.diff(existing().reactions).affectedKeys().hasOnly([request.auth.uid]))
+                         );
+
+        allow delete: if isSignedIn() && isValidId(groupId) && isValidId(messageId) && (
+          existing().authorOwnerId == request.auth.uid ||
+          (groupId != 'public' &&
+           exists(/databases/$(database)/documents/groups/$(groupId)) &&
+           (get(/databases/$(database)/documents/groups/$(groupId)).data.ownerId == request.auth.uid ||
+            request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.adminUids))
+        );
+      }
+    }
+
+    // ---- /statuses/{statusId} ----
+    match /statuses/{statusId} {
+      allow get: if isSignedIn() && isValidId(statusId);
+      allow list: if isSignedIn() && resource.data.visibility == 'public';
+
+      allow create: if isSignedIn() &&
+                       isValidId(statusId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'authorName', 'authorColor', 'text',
+                         'colorIndex', 'visibility', 'createdAt', 'expiresAtMs'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'authorName', 'authorEmoji', 'authorColor',
+                         'text', 'colorIndex', 'visibility', 'createdAt', 'expiresAtMs'
+                       ]) &&
+                       isValidStatus(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(statusId) &&
+                       existing().userId == request.auth.uid &&
+                       isValidStatus(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['text', 'colorIndex']);
+
+      allow delete: if isSignedIn() && isValidId(statusId) && existing().userId == request.auth.uid;
+    }
+  }
+}

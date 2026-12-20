@@ -1,0 +1,6 @@
+{
+  "name": "rosChat",
+  "description": "Group chat app with liquid glass tab bar, status stories, rich editable profiles, cosmic theme switch, and AI friends.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,134 @@
+{
+  "entities": {
+    "UserPrivateData": {
+      "title": "UserPrivateData",
+      "description": "Owner-only contact details, blocked users, pinned/muted chats, read timestamps, and seen statuses.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "phone": { "type": "string", "description": "Private phone number." },
+        "email": { "type": "string", "description": "Private email address." },
+        "sharePhone": { "type": "boolean", "description": "Whether phone is opted in to share in public profile." },
+        "shareEmail": { "type": "boolean", "description": "Whether email is opted in to share in public profile." },
+        "blockedUsers": { "type": "object", "description": "Map of blocked userId to display name." },
+        "pinnedGroupIds": { "type": "array", "description": "Pinned group IDs (max 50)." },
+        "mutedGroupIds": { "type": "array", "description": "Muted group IDs (max 50)." },
+        "lastReadMap": { "type": "object", "description": "Map of groupId to epoch ms last read." },
+        "seenStatusMap": { "type": "object", "description": "Map of author userId to latest seen status epoch ms." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public chat profile visible to signed-in users.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID matching document ID." },
+        "name": { "type": "string", "description": "Display name (1-24 chars)." },
+        "bio": { "type": "string", "description": "Short bio (0-120 chars)." },
+        "city": { "type": "string", "description": "City (0-30 chars)." },
+        "job": { "type": "string", "description": "Work or study (0-40 chars)." },
+        "site": { "type": "string", "description": "Website URL (0-80 chars)." },
+        "bd": { "type": "string", "description": "Birthday YYYY-MM-DD (0-10 chars)." },
+        "emoji": { "type": "string", "description": "Avatar emoji (0-8 chars)." },
+        "color": { "type": "integer", "description": "Avatar gradient index 0-5." },
+        "banner": { "type": "integer", "description": "Cover banner gradient index 0-5." },
+        "tags": { "type": "array", "description": "Interest tags (max 6)." },
+        "mood": { "type": "string", "description": "Current mood label (0-24 chars)." },
+        "sharedPhone": { "type": "string", "description": "Phone number only when user opted in to share." },
+        "sharedEmail": { "type": "string", "description": "Email address only when user opted in to share." },
+        "listed": { "type": "boolean", "description": "Whether profile appears in People directory." },
+        "activeGroupId": { "type": "string", "description": "Current group the user is viewing." },
+        "typingGroupId": { "type": "string", "description": "Group where the user is currently typing." },
+        "typingAt": { "type": "string", "format": "date-time", "description": "Server timestamp of latest typing heartbeat." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "name", "listed", "color", "banner", "createdAt", "updatedAt"]
+    },
+    "ChatGroup": {
+      "title": "ChatGroup",
+      "description": "Group chat room with membership, roles, and moderation lists.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "Creator Firebase Auth UID." },
+        "name": { "type": "string", "description": "Group display name (1-32 chars)." },
+        "emoji": { "type": "string", "description": "Group icon emoji (1-8 chars)." },
+        "visibility": { "type": "string", "enum": ["public"], "description": "Room discoverability." },
+        "memberUids": { "type": "array", "description": "Member UIDs (max 100)." },
+        "adminUids": { "type": "array", "description": "Admin UIDs (max 50)." },
+        "bannedUids": { "type": "array", "description": "Banned UIDs (max 100)." },
+        "memberNames": { "type": "object", "description": "Map of uid to display name." },
+        "lastMessageText": { "type": "string", "description": "Preview of latest message." },
+        "lastMessageSender": { "type": "string", "description": "Sender name of latest message." },
+        "lastMessageSenderId": { "type": "string", "description": "Sender ID of latest message." },
+        "lastMessageAt": { "type": "string", "format": "date-time", "description": "Server timestamp of latest message." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["ownerId", "name", "emoji", "visibility", "memberUids", "adminUids", "bannedUids", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Message inside a group chat room, supporting replies, reactions map, and labelled AI friend messages.",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string", "description": "Parent group ID." },
+        "visibility": { "type": "string", "enum": ["public"], "description": "Matches group visibility for local list rule evaluation." },
+        "senderId": { "type": "string", "description": "User UID or bot_* character ID." },
+        "authorOwnerId": { "type": "string", "description": "Authenticated UID that submitted this document." },
+        "senderName": { "type": "string", "description": "Display name at send time." },
+        "senderIsBot": { "type": "boolean", "description": "True for fictional AI friend replies." },
+        "text": { "type": "string", "description": "Message body (1-1000 chars)." },
+        "replyId": { "type": "string", "description": "Optional replied message ID." },
+        "replyName": { "type": "string", "description": "Optional replied sender name." },
+        "replyText": { "type": "string", "description": "Optional replied snippet (0-120 chars)." },
+        "reactions": { "type": "object", "description": "Map of userId to reaction emoji." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["groupId", "visibility", "senderId", "authorOwnerId", "senderName", "senderIsBot", "text", "reactions", "createdAt", "updatedAt"]
+    },
+    "StatusStory": {
+      "title": "StatusStory",
+      "description": "24-hour expiring text status story.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Author Firebase Auth UID." },
+        "authorName": { "type": "string", "description": "Author display name." },
+        "authorEmoji": { "type": "string", "description": "Optional author avatar emoji." },
+        "authorColor": { "type": "integer", "description": "Author avatar gradient index 0-5." },
+        "text": { "type": "string", "description": "Story text (1-160 chars)." },
+        "colorIndex": { "type": "integer", "description": "Story background gradient index 0-5." },
+        "visibility": { "type": "string", "enum": ["public"], "description": "Public story feed visibility." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "expiresAtMs": { "type": "integer", "description": "Expiration epoch milliseconds (created + 24h)." }
+      },
+      "required": ["userId", "authorName", "authorColor", "text", "colorIndex", "visibility", "createdAt", "expiresAtMs"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateData" },
+      "description": "Owner-only contact details, blocked users, and synced chat preferences."
+    },
+    "/profiles/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public chat profiles and lightweight typing presence."
+    },
+    "/groups/{groupId}": {
+      "schema": { "$ref": "#/entities/ChatGroup" },
+      "description": "Public discoverable chat groups with roles and moderation lists."
+    },
+    "/groups/{groupId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Real-time messages inside a group."
+    },
+    "/statuses/{statusId}": {
+      "schema": { "$ref": "#/entities/StatusStory" },
+      "description": "24-hour text status stories."
+    }
+  }
+}
